@@ -96,6 +96,14 @@
   <button class="noreq-btn" type="button" id="noreq-5s-btn" data-ms="5000" data-out="noreq-5s-out">Ready after 5 s</button> <span id="noreq-5s-out">idle</span>
 </section>
 
+<section id="s-reveal">
+  <h2>Next step's element appears after a step that sends no request</h2>
+  <!-- Each button sends nothing; after the delay in its data-ms it adds a new
+       button, which the next step clicks. Clicking that sets the marker. -->
+  <button class="reveal-btn" type="button" id="reveal-1s-btn" data-ms="1000">Add a button after 1 s</button> <span id="reveal-1s-slot"></span> <span id="reveal-1s-out">idle</span><br>
+  <button class="reveal-btn" type="button" id="reveal-5s-btn" data-ms="5000">Add a button after 5 s</button> <span id="reveal-5s-slot"></span> <span id="reveal-5s-out">idle</span>
+</section>
+
 <section id="s-completions">
   <h2>Completions: requests that never answer</h2>
   <button id="hang-script-btn" type="button">Add a script that never loads</button> <span id="hang-script-out">idle</span><br>
@@ -217,6 +225,19 @@
   document.querySelectorAll('.noreq-btn').forEach((b) => b.addEventListener('click', () => {
     out(b.dataset.out, 'waiting');
     setTimeout(() => out(b.dataset.out, 'noreq-ready-' + b.dataset.ms), Number(b.dataset.ms));
+  }));
+  // The next step's element appears late (probes next-step-gap-*): no request,
+  // only a timer that adds the button the next step clicks.
+  document.querySelectorAll('.reveal-btn').forEach((b) => b.addEventListener('click', () => {
+    const name = b.id.replace('-btn', '');
+    setTimeout(() => {
+      const t = document.createElement('button');
+      t.type = 'button';
+      t.id = name + '-target';
+      t.textContent = 'Added after ' + b.dataset.ms + ' ms';
+      t.addEventListener('click', () => out(name + '-out', 'reveal-clicked-' + b.dataset.ms));
+      document.getElementById(name + '-slot').appendChild(t);
+    }, Number(b.dataset.ms));
   }));
   // Completions cases. NEVER_ANSWERS is TEST-NET-1: the request stays open until
   // the browser gives up on it.
