@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>synthetic-scripting-engine conformance probe</title>
+<!--
+  code-guardian SEC-04 exception: no Content-Security-Policy, and an inline
+  style and script, on purpose. The page stands in for an ordinary site so the
+  conformance probes measure what a Dynatrace browser monitor does there; a CSP
+  would block the agent the monitor injects and the inline code the probes read,
+  and change what is measured. The page is fixed text, holds no credentials or
+  personal data, and sends requests only to its own host and to a documentation
+  address nothing answers.
+-->
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; }
+  section { border: 1px solid #ccc; margin: 8px 0; padding: 8px; }
+  #facts { white-space: pre-wrap; font: 14px/1.4 monospace; background: #f4f4f4; padding: 8px; }
+</style>
+</head>
+<body>
+<!--
+  Conformance probe page. Each <section> is the fixture for one probe case in
+  probe-cases.json. Rules for editing:
+  - No network requests on load (they would change page_complete / network
+    wait timing). Requests happen only when a probe step triggers them. The one
+    exceptions are probe-page.html?late=1, which only the
+    page-complete-fetch-after-load case opens (it starts a fetch 1.5 s after its
+    load event), and probe-page.html?slowload=1, which only the
+    time-wait-page-loading case opens (an image that never answers holds its
+    load event).
+  - Requests that must never answer go to 192.0.2.1 (TEST-NET-1, RFC 5737: a
+    documentation address nothing on the internet answers). If a location
+    rejects it at once instead of hanging, the case says so in its waterfall.
+  - Every token is unique on the page except where a case needs it twice.
+  - No credentials, personal data, or third-party resources.
+-->
+<h1 id="probe-title">synthetic-scripting-engine conformance probe</h1>
+
+<section id="s-em">
+  <h2>element_match</h2>
+  <div id="em" data-probe="probe-attr-token">probe-text-token<span style="display:none">probe-hidden-token</span></div>
+</section>
+
+<section id="s-shadow">
+  <h2>Shadow DOM text</h2>
+  <probe-host id="shadow-host"></probe-host>
+</section>
+
+<section id="s-css">
+  <h2>CSS engine</h2>
+  <button id="jq-btn" type="button">Probe jQuery button</button> <span id="jq-out">idle</span><br>
+  <button class="eq-btn" type="button" data-n="first">Eq one</button>
+  <button class="eq-btn" type="button" data-n="second">Eq two</button> <span id="eq-out">idle</span>
+</section>
+
+<section id="s-xpath">
+  <h2>XPath</h2>
+  <button id="xp-btn" type="button">XPath target</button> <span id="xp-out">idle</span>
+</section>
+
+<section id="s-late">
+  <h2>Late element</h2>
+  <div id="late-slot">(a button appears here 4 s after load)</div> <span id="late-out">idle</span>
+</section>
+
+<section id="s-net">
+  <h2>Network wait</h2>
+  <button id="net-btn" type="button">Request a missing resource</button> <span id="net-out">idle</span>
+</section>
+
+<section id="s-trusted">
+  <h2>Event trust</h2>
+  <button id="trust-btn" type="button">Click me</button> <span id="trust-out">idle</span>
+</section>
+
+<section id="s-frame">
+  <h2>Frame without target.window</h2>
+  <iframe id="probe-frame" title="probe frame" style="height:60px"></iframe> <span id="frame-out">idle</span>
+  <iframe id="probe-token-frame" title="probe token frame" style="height:40px"></iframe>
+</section>
+
+<section id="s-poll">
+  <h2>Background requests</h2>
+  <button id="poll-btn" type="button">Start background polling</button> <span id="poll-out">idle</span>
+</section>
+
+<section id="s-noreq">
+  <h2>Network wait on a step that sends no request</h2>
+  <!-- Each button sends nothing; it only sets its marker after the delay in
+       its data-ms. The step's check reads the marker when its wait ends, so
+       pass or fail shows how long the wait lasted. -->
+  <button class="noreq-btn" type="button" id="noreq-1s-btn" data-ms="1000" data-out="noreq-1s-out">Ready after 1 s</button> <span id="noreq-1s-out">idle</span><br>
+  <button class="noreq-btn" type="button" id="noreq-2s-btn" data-ms="2000" data-out="noreq-2s-out">Ready after 2 s</button> <span id="noreq-2s-out">idle</span><br>
+  <button class="noreq-btn" type="button" id="noreq-5s-btn" data-ms="5000" data-out="noreq-5s-out">Ready after 5 s</button> <span id="noreq-5s-out">idle</span>
+</section>
+
+<section id="s-completions">
+  <h2>Completions: requests that never answer</h2>
+  <button id="hang-script-btn" type="button">Add a script that never loads</button> <span id="hang-script-out">idle</span><br>
+  <button id="late-nav-btn" type="button">Open a page that fetches after its load</button> <span id="late-load-out">idle</span><br>
+  <button id="open-call-btn" type="button">Start a call that never answers</button> <span id="open-call-out">idle</span><br>
+  <button id="slow-load-nav-btn" type="button">Open a page whose load never finishes</button>
+</section>
+
+<section id="s-change">
+  <h2>Typing and change events</h2>
+  <input id="chg-in" type="text" aria-label="change probe input"> <span id="inp-out">no-input</span> <span id="chg-out">no-change</span>
+</section>
+
+<section id="s-enter">
+  <h2>Return key</h2>
+  <form id="enter-form"><input id="enter-in" type="text" aria-label="return key probe input"></form> <span id="enter-out">idle</span>
+</section>
+
+<section id="s-translate">
+  <h2>Table translations</h2>
+  <!-- The forms references/selectors.md translates getByRole, getByText and
+       getByLabel into. "Probe save" and "Probe order summary" are on the page
+       twice on purpose: a hidden copy of the button, and a data block. -->
+  <span id="tr-out">idle</span><br>
+  <div style="display:none"><button type="button" id="tr-save-hidden">Probe save</button></div>
+  <button type="button" id="tr-save">Probe save</button>
+  <button type="button" id="tr-close" aria-label="Probe close"><svg width="12" height="12" aria-hidden="true"><rect width="12" height="12"></rect></svg></button>
+  <form id="tr-form"><input type="submit" id="tr-search" value="Probe search"> <input type="button" id="tr-preview" value="Probe preview"></form>
+  <div role="button" tabindex="0" id="tr-continue">Probe continue</div>
+  <a href="#tr-help" id="tr-help" aria-label="Probe help"><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5"></circle></svg></a>
+  <script type="application/json" id="tr-data">{"label": "Probe order summary"}</script>
+  <p id="tr-text">Probe order <b>summary</b></p>
+  <div class="tr-field"><label for="tr-email">Probe email</label><div class="tr-control"><input id="tr-email" type="text"></div></div>
+  <table><tr><td><label for="tr-phone">Probe phone</label></td><td><input id="tr-phone" type="text"></td></tr></table>
+</section>
+
+<section id="s-select">
+  <h2>Dropdown</h2>
+  <select id="sel-country" aria-label="probe country"><option value="">Select a country</option><option value="US">United States</option><option value="CA">Canada</option></select>
+  <span id="sel-out">idle</span>
+</section>
+
+<section id="s-quotes">
+  <h2>Quotes in attribute values</h2>
+  <button type="button" aria-label="Don't show again" data-q="apostrophe">A</button>
+  <button type="button" title='Say "hi"' data-q="double">B</button>
+  <button type="button" title="Say &quot;hi&quot; or don't" data-q="both">C</button>
+  <span id="quote-out">idle</span>
+</section>
+
+<section id="s-textwait">
+  <h2>Text that is not on screen</h2>
+  <script type="application/json" id="textwait-strings">{"message": "probe-hidden-words"}</script>
+  <div id="textwait-hidden" style="display:none">probe-hidden-words</div>
+  <div id="textwait-box"><span id="textwait-shown">probe-shown-words</span></div>
+</section>
+
+<section id="s-user-actions">
+  <h2>User actions (the user_actions wait)</h2>
+  <div>RUM JavaScript globals seen: <span id="ua-rum">not checked</span></div>
+  <button id="ua-now-btn" type="button">Request at once, then update for 3 s</button> <span id="ua-now-progress">0</span> <span id="ua-now-out">idle</span><br>
+  <button id="ua-late-btn" type="button">Request after 300 ms, then update for 3 s</button> <span id="ua-late-progress">0</span> <span id="ua-late-out">idle</span><br>
+  <button id="ua-again-btn" type="button">Request, then 1 s later a second user action that updates for 5 s</button> <button id="ua-again-target" type="button">Second action</button> <span id="ua-again-progress">0</span> <span id="ua-again-out">idle</span><br>
+  <button id="ua-endless-btn" type="button">A new user action every 2 s for 5 minutes</button> <button id="ua-endless-target" type="button">Next action</button> <span id="ua-endless-count">0</span><br>
+  <button id="ua-mutate-btn" type="button">Request, then update every 50 ms for 5 minutes</button> <span id="ua-mutate-progress">0</span>
+</section>
+
+<section id="s-errors">
+  <h2>A click onto an error page</h2>
+  <a id="err-link" href="probe-missing-page-404.html">Open a page that does not exist</a>
+</section>
+
+<section id="s-facts">
+  <h2>Browser facts</h2>
+  <div id="facts">(filled by the environment-facts case)</div>
+</section>
+
+<script>
+  // Open shadow root holding a token that exists nowhere in the light DOM.
+  customElements.define('probe-host', class extends HTMLElement {
+    constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<p id="shadow-p">probe-shadow-token</p>'; }
+  });
+  const out = (id, text) => { document.getElementById(id).textContent = text; };
+  document.getElementById('jq-btn').addEventListener('click', () => out('jq-out', 'clicked-jq'));
+  document.querySelectorAll('.eq-btn').forEach((b) => b.addEventListener('click', () => out('eq-out', 'clicked-' + b.dataset.n)));
+  document.getElementById('xp-btn').addEventListener('click', () => out('xp-out', 'clicked-xp'));
+  document.getElementById('trust-btn').addEventListener('click', (e) => out('trust-out', 'isTrusted=' + e.isTrusted));
+  document.getElementById('net-btn').addEventListener('click', () => {
+    out('net-out', 'requesting');
+    fetch('probe-missing-resource-404?t=' + Date.now(), { cache: 'no-store' })
+      .then((r) => out('net-out', 'status-' + r.status))
+      .catch(() => out('net-out', 'network-error'));
+  });
+  // Same-origin frame built from srcdoc: no network request.
+  const frame = document.getElementById('probe-frame');
+  frame.addEventListener('load', () => {
+    const b = frame.contentDocument && frame.contentDocument.getElementById('frame-btn');
+    if (b) b.addEventListener('click', () => out('frame-out', 'clicked-frame'));
+  });
+  frame.srcdoc = '<button id="frame-btn" type="button">Frame button</button>';
+  // A frame whose text is put together here, so the whole token is in the
+  // frame's document and nowhere in this page's own markup or script (probe
+  // content-match-in-frame).
+  document.getElementById('probe-token-frame').srcdoc = '<p id="frame-token">' + ['probe', 'frame', 'only', 'token'].join('-') + '</p>';
+  // Background polling, started only by a click: a request every 250 ms for
+  // 90 s, so the network never goes quiet for the length of an event.
+  let polls = 0, pollTimer = null;
+  document.getElementById('poll-btn').addEventListener('click', () => {
+    out('poll-out', 'polling');
+    if (pollTimer) return;
+    pollTimer = setInterval(() => {
+      polls++;
+      fetch('probe-poll-404?n=' + polls, { cache: 'no-store' }).catch(() => {});
+      if (polls >= 360) { clearInterval(pollTimer); out('poll-out', 'poll-stopped'); }
+    }, 250);
+  });
+  // Network wait with no request (probes network-wait-no-request-*): no fetch,
+  // no navigation, only a timer, then a marker each case's check reads.
+  document.querySelectorAll('.noreq-btn').forEach((b) => b.addEventListener('click', () => {
+    out(b.dataset.out, 'waiting');
+    setTimeout(() => out(b.dataset.out, 'noreq-ready-' + b.dataset.ms), Number(b.dataset.ms));
+  }));
+  // Completions cases. NEVER_ANSWERS is TEST-NET-1: the request stays open until
+  // the browser gives up on it.
+  const NEVER_ANSWERS = 'https://192.0.2.1/';
+  document.getElementById('hang-script-btn').addEventListener('click', () => {
+    const s = document.createElement('script');
+    s.src = NEVER_ANSWERS + 'probe-hang-script.js?t=' + Date.now();
+    document.head.appendChild(s);
+    out('hang-script-out', 'script-requested');
+  });
+  document.getElementById('late-nav-btn').addEventListener('click', () => { location.href = 'probe-page.html?late=1'; });
+  document.getElementById('open-call-btn').addEventListener('click', () => {
+    out('open-call-out', 'call-started');
+    fetch(NEVER_ANSWERS + 'probe-hang-call?t=' + Date.now(), { cache: 'no-store', mode: 'no-cors' }).catch(() => out('open-call-out', 'call-failed'));
+  });
+  document.getElementById('slow-load-nav-btn').addEventListener('click', () => { location.href = 'probe-page.html?slowload=1'; });
+  // user_actions cases: a request (to this page, so it answers on any host),
+  // then content changes every 50 ms for 3 s, then updates-done. ua-now sends
+  // the request at once (within 30 ms of the click: a user action starts);
+  // ua-late after 300 ms (none should).
+  const updateFor = (progressId, outId, ms) => {
+    const started = Date.now();
+    const tick = () => {
+      const spent = Date.now() - started;
+      if (spent >= ms) { out(outId, 'updates-done'); return; }
+      out(progressId, String(Math.floor(spent / 50)));
+      setTimeout(tick, 50);
+    };
+    tick();
+  };
+  const requestThenUpdate = (key, progressId, outId) => fetch('probe-page.html?ua=' + key + '&t=' + Date.now(), { cache: 'no-store' })
+    .then(() => updateFor(progressId, outId, 3000), () => out(outId, 'request-failed'));
+  document.getElementById('ua-now-btn').addEventListener('click', () => { out('ua-now-out', 'started'); requestThenUpdate('now', 'ua-now-progress', 'ua-now-out'); });
+  document.getElementById('ua-late-btn').addEventListener('click', () => { out('ua-late-out', 'started'); setTimeout(() => requestThenUpdate('late', 'ua-late-progress', 'ua-late-out'), 300); });
+  // A user action that starts after the first one ended (in the 2 s Dynatrace
+  // waits after it): the page clicks a second button 1 s after the first
+  // action's request answers. ua-endless starts a new one 2 s after each
+  // answer for 5 minutes, and
+  // ua-mutate keeps the content changing for 5 minutes after one request.
+  document.getElementById('ua-again-target').addEventListener('click', () => { out('ua-again-out', 'again-started'); fetch('probe-page.html?ua=again2&t=' + Date.now(), { cache: 'no-store' }).then(() => updateFor('ua-again-progress', 'ua-again-out', 5000)); });
+  document.getElementById('ua-again-btn').addEventListener('click', () => {
+    out('ua-again-out', 'started');
+    fetch('probe-page.html?ua=again1&t=' + Date.now(), { cache: 'no-store' }).then(() => {
+      out('ua-again-out', 'first-done');
+      setTimeout(() => document.getElementById('ua-again-target').click(), 1000);
+    });
+  });
+  let endless = 0, endlessFrom = 0;
+  document.getElementById('ua-endless-target').addEventListener('click', () => {
+    endless++;
+    out('ua-endless-count', String(endless));
+    fetch('probe-page.html?ua=endless' + endless + '&t=' + Date.now(), { cache: 'no-store' }).then(() => {
+      if (Date.now() - endlessFrom < 300000) setTimeout(() => document.getElementById('ua-endless-target').click(), 2000);
+    });
+  });
+  document.getElementById('ua-endless-btn').addEventListener('click', () => { endlessFrom = Date.now(); document.getElementById('ua-endless-target').click(); });
+  document.getElementById('ua-mutate-btn').addEventListener('click', () => {
+    fetch('probe-page.html?ua=mutate&t=' + Date.now(), { cache: 'no-store' }).then(() => updateFor('ua-mutate-progress', 'ua-mutate-progress', 300000));
+  });
+  window.addEventListener('load', () => {
+    const seen = ['dynatrace', 'dtrum'].filter((name) => typeof window[name] !== 'undefined');
+    out('ua-rum', seen.length ? seen.join(', ') : 'none');
+  });
+  if (/[?&]slowload=1\b/.test(location.search)) {
+    // Added while the document is still parsing, so the load event waits for it.
+    const img = new Image();
+    img.alt = '';
+    img.src = NEVER_ANSWERS + 'probe-hang-doc.gif?t=' + Date.now();
+    document.body.appendChild(img);
+  }
+  if (/[?&]late=1\b/.test(location.search)) {
+    window.addEventListener('load', () => {
+      out('late-load-out', 'late-page-loaded');
+      setTimeout(() => { fetch(NEVER_ANSWERS + 'probe-hang-after-load?t=' + Date.now(), { cache: 'no-store', mode: 'no-cors' }).catch(() => {}); }, 1500);
+    });
+  }
+  const chg = document.getElementById('chg-in');
+  chg.addEventListener('input', () => out('inp-out', 'input-fired'));
+  chg.addEventListener('change', () => out('chg-out', 'change-fired'));
+  document.getElementById('enter-form').addEventListener('submit', (e) => { e.preventDefault(); out('enter-out', 'submitted-enter'); });
+  // Table translations: each control says that it was the one used.
+  const shown = (id, type, token) => document.getElementById(id).addEventListener(type, () => out('tr-out', token));
+  shown('tr-save-hidden', 'click', 'tr-saved-hidden');
+  shown('tr-save', 'click', 'tr-saved-visible');
+  shown('tr-close', 'click', 'tr-closed');
+  shown('tr-preview', 'click', 'tr-previewed');
+  shown('tr-continue', 'click', 'tr-continued');
+  shown('tr-help', 'click', 'tr-help-opened');
+  shown('tr-text', 'click', 'tr-text-clicked');
+  shown('tr-email', 'input', 'tr-email-typed');
+  shown('tr-phone', 'input', 'tr-phone-typed');
+  document.getElementById('tr-form').addEventListener('submit', (e) => { e.preventDefault(); out('tr-out', 'tr-searched'); });
+  // Dropdown: the option selected, by its value; none for the placeholder.
+  document.getElementById('sel-country').addEventListener('change', (e) => out('sel-out', 'selected-' + (e.target.value || 'none')));
+  // Quotes in attribute values: which button was clicked.
+  document.querySelectorAll('#s-quotes button').forEach((b) => b.addEventListener('click', () => out('quote-out', 'clicked-' + b.dataset.q)));
+  // Late element: no network involved, so page_complete has long finished.
+  setTimeout(() => {
+    const b = document.createElement('button');
+    b.id = 'late-btn'; b.type = 'button'; b.textContent = 'Late button';
+    b.addEventListener('click', () => out('late-out', 'clicked-late'));
+    document.getElementById('late-slot').replaceChildren(b);
+  }, 4000);
+</script>
+</body>
+</html>
